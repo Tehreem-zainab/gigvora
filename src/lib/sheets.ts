@@ -139,13 +139,46 @@ async function fetchCsv(): Promise<string> {
   return res.text();
 }
 
+function isHeaderRow(row: string[] | undefined): boolean {
+  if (!row || row.length === 0) return false;
+  let matched = 0;
+  row.forEach((cell) => {
+    if (matchColumn(cell)) {
+      matched++;
+    }
+  });
+
+  if (matched >= 2) {
+    // If any cell contains a URL, it's a data row, not a header row
+    const hasUrl = row.some((cell) => {
+      const c = cell.trim().toLowerCase();
+      return c.startsWith("http://") || c.startsWith("https://");
+    });
+    if (hasUrl) return false;
+
+    // If the first cell looks like a date/timestamp and does not contain the word 'date'
+    const firstCell = row[0].trim();
+    if (
+      firstCell &&
+      !firstCell.toLowerCase().includes("date") &&
+      !isNaN(Date.parse(firstCell))
+    ) {
+      return false;
+    }
+
+    return true;
+  }
+  return false;
+}
+
 export async function getJobs(): Promise<Job[]> {
   const csv = await fetchCsv();
   const rows = parseCsv(csv).filter((r) => r.some((c) => c.trim().length > 0));
-  if (rows.length <= 1) return [];
+  if (rows.length === 0) return [];
 
-  const columnMap = buildColumnMap(rows[0]);
-  const dataRows = rows.slice(1);
+  const hasHeader = isHeaderRow(rows[0]);
+  const columnMap = hasHeader ? buildColumnMap(rows[0]) : buildColumnMap([]);
+  const dataRows = hasHeader ? rows.slice(1) : rows;
 
   const jobs = dataRows.map((cells, index) => {
     const job: Job = {
